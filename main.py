@@ -15,6 +15,7 @@ stdout = 机器 JSON；关键响应/错误 = stderr。
 from __future__ import annotations
 
 import hashlib
+import html as _html
 import json
 import os
 import re
@@ -428,6 +429,187 @@ def isearch(query: str, *, tab: str = "", timeout: int = PROBE_TIMEOUT) -> dict:
             "captcha_gate": "anticaptcha/" in html,
             "flight_blocks": len(blocks), "sample_titles": titles[:5],
             "title_count": len(titles)}
+
+
+def _clean_text(s) -> str:
+    if not isinstance(s, str):
+        return ""
+    s = re.sub(r"[\ue000-\uf8ff]", "", s)
+    s = s.replace("\\u201c", "\u201c").replace("\\u201d", "\u201d")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _decode_url(s: str) -> str:
+    r"""URL 里只还原转义实体：\u0026、\/、&amp;。
+    注意不能用 html.unescape —— 它会把 `&timestamp=` 拆成 `×tamp=`。"""
+    if not isinstance(s, str):
+        return ""
+    return s.replace("\\u0026", "&").replace("\\/", "/").replace("&amp;", "&")
+
+
+def _best_url(cu) -> str:
+    """content_url 字段是多端链接字典：挑第一个可用 http(s) 地址。"""
+    if isinstance(cu, str):
+        return cu if cu.startswith("http") else ""
+    if isinstance(cu, dict):
+        for k in ("pc_url", "url", "wx_url", "h5", "tnews_url", "native"):
+            v = cu.get(k)
+            if isinstance(v, str) and v.startswith("http"):
+                return v
+        for v in cu.values():
+            if isinstance(v, str) and v.startswith("http"):
+                return v
+    return ""
+
+
+_URL_KEYS = ("content_url", "jumpUrl", "pc_url", "h5", "tnews_url", "clickUrl",
+             "docUrl", "url", "wx_url", "native")
+
+
+def _obj_url(obj: dict) -> str:
+    for k in _URL_KEYS:
+        if k in obj:
+            u = _best_url(obj.get(k))
+            if u:
+                return u
+    return ""
+
+
+def _obj_item(obj: dict) -> dict | None:
+    title = _clean_text(obj.get("title"))
+    if not title or len(title) < 4:
+        return None
+    url = _obj_url(obj)
+    au = obj.get("author") or obj.get("authorName") or obj.get("source") or obj.get("nickname")
+    source = ""
+    if isinstance(au, dict):
+        source = _clean_text(au.get("name") or au.get("nick") or "")
+    elif isinstance(au, str):
+        source = _clean_text(au)
+    abstract = _clean_text(obj.get("abstract") or obj.get("summary")
+                           or obj.get("abstract_info") or obj.get("doc_content") or "")
+    ts = obj.get("publish_time") or obj.get("publishTime") or 0
+    if isinstance(ts, str) and ts[:4].isdigit():
+        when = ts[:10]
+    else:
+        try:
+            ts = int(ts)
+        except Exception:
+            ts = 0
+        when = time.strftime("%Y-%m-%d", time.localtime(ts)) if ts > 0 else ""
+    rtype = obj.get("resource_type") or ""
+    if not rtype and obj.get("isWxmpTab"):
+        rtype = "weixin_article"
+    return {"title": title, "url": url, "source": source,
+            "abstract": abstract[:200], "publish_time": when,
+            "resource_type": rtype}
+
+
+def collect_items(html: str, limit: int = 0) -> list[dict]:
+    """结构化结果条目。
+
+    两条来源合并去重：
+      1) flight 里 module_list/item_list 的标准卡片（部分检索词才有）；
+      2) 整条 flight 正向扫描内嵌对象（实测多数检索页走这条路，
+         `ol.results > li` 只是 Suspense 骨架，内容在 RSC 流里）。
+    """
+    out: list[dict] = []
+    seen: set[str] = set()
+
+    def add(item: dict | None) -> None:
+        if not item or item["title"] in seen:
+            return
+        seen.add(item["title"])
+        out.append(item)
+
+    for b in extract_business_blocks(html):
+        for mod in (b.get("module_list") or []):
+            for it in (mod.get("item_list") or []):
+                add(_obj_item(it.get("data") or {}))
+
+    flight = extract_flight_text(html)
+    dec = json.JSONDecoder()
+    pos = 0
+    while True:
+        i = flight.find('{"', pos)
+        if i < 0:
+            break
+        pos = i + 1
+        try:
+            obj, _ = dec.raw_decode(flight[i:])
+        except Exception:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        if limit and len(out) >= limit:
+            break
+        item = _obj_item(obj)
+        if item and item["url"]:
+            add(item)
+    return out[:limit] if limit else out
+
+
+def collect_wx_items(html: str, limit: int = 0) -> list[dict]:
+    """公众号 tab 的条目：公众号结果是内嵌 JSON 对象（isWxmpTab/jumpUrl），
+    不在 module_list 里，所以整条 flight 正向扫描 + raw_decode。"""
+    flight = extract_flight_text(html)
+    dec = json.JSONDecoder()
+    out: list[dict] = []
+    seen: set[str] = set()
+    pos = 0
+    while True:
+        i = flight.find("{", pos)
+        if i < 0:
+            break
+        pos = i + 1
+        try:
+            obj, _ = dec.raw_decode(flight[i:])
+        except Exception:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        url = obj.get("jumpUrl") or obj.get("url") or ""
+        title = _clean_text(obj.get("title"))
+        if not url or not title or title in seen:
+            continue
+        seen.add(title)
+        out.append({
+            "title": title,
+            "url": _decode_url(url),
+            "source": _clean_text(obj.get("authorName") or obj.get("nickname") or ""),
+            "abstract": _clean_text(obj.get("summary") or "")[:200],
+            "publish_time": _clean_text(str(obj.get("publishTime") or "")),
+            "resource_type": "weixin_article" if obj.get("isWxmpTab") else "",
+        })
+        if limit and len(out) >= limit:
+            break
+    return out
+
+
+def search(query: str, *, tab: str = "", limit: int = 10, timeout: int = PROBE_TIMEOUT) -> dict:
+    """检索并返回结构化条目（门禁被拦时返回 captcha_gate=True 与空条目）。"""
+    params = {"query": query, "quick": "1"}
+    if tab:
+        params["tab"] = tab
+    url = HOME + "/isearch?" + urllib.parse.urlencode(params, encoding="utf-8")
+    headers = {"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9", "Referer": HOME + "/"}
+    ck = cookie_header()
+    if ck:
+        headers["Cookie"] = ck
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        html = resp.read().decode("utf-8", "replace")
+        status = resp.status
+    gate = "anticaptcha/" in html
+    if gate:
+        items = []
+    elif "weixin" in tab:
+        items = collect_wx_items(html, limit=limit)
+    else:
+        items = collect_items(html, limit=limit)
+    return {"query": query, "tab": tab, "status": status, "captcha_gate": gate,
+            "count": len(items), "items": items}
+
 
 
 # ---------------------------------------------------------------------------

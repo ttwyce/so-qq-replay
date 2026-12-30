@@ -56,6 +56,29 @@ uv pip install --python /tmp/skvenv/bin/python curl_cffi
 
 ---
 
+## MCP 服务器
+
+`mcp_server.py` 把项目能力暴露成 MCP 工具（stdio、纯标准库），任何支持 MCP 的客户端都能直接调用。
+
+```bash
+# 注册到 pi（用户级 ~/.pi/agent/mcp.json）
+pi mcp add so-qq -- python /path/to/mcp_server.py
+pi mcp list        # 应显示 so-qq: connected, 6 tools
+```
+
+| 工具 | 作用 |
+|---|---|
+| `so_search` | 综合检索：标题、直链、来源、摘要、发布时间；`tab=weixin_article` 切公众号 |
+| `so_weixin_articles` | 公众号检索：标题 / 作者 / 时间 / mp.weixin 临时链 |
+| `so_weixin_article` | 单篇正文：title / author / date / text（需 `wx_cookies.json` 的 `poc_sid`） |
+| `so_weixin_crawl` | 关键词批量采集 → JSONL |
+| `so_gate_status` | 通行证自检：`so_cookies.json` 还能否直接取数、被门禁拦否 |
+| `so_self_test` | 离线自检：AES-NIST / flight fixture / sign 自洽 |
+
+门禁（验证码）说明见 [report.md](report.md)：一次人工通过 → `python gate_cookie.py --export --wx` → cookie 落盘供所有工具复用。
+
+---
+
 ## 文件结构
 
 | 文件 | 职责 |
