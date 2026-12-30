@@ -129,7 +129,10 @@ def tool_so_search(args: dict) -> dict:
 
 
 def tool_so_weixin_articles(args: dict) -> dict:
-    return main.search(args["query"], tab="weixin_article", limit=int(args.get("limit") or 10))
+    res = main.search(args["query"], tab="weixin_article", limit=int(args.get("limit") or 10))
+    for it in res.get("items") or []:
+        it["author"] = it.get("source") or ""
+    return res
 
 
 def tool_so_weixin_article(args: dict) -> dict:
