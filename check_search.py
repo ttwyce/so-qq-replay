@@ -59,22 +59,32 @@ def probe_sug(key: str) -> dict:
 def main_entry() -> int:
     out = {"searches": [], "sug": [], "ai_search": None}
 
+    gated = False
     for q in ["天气", "Python 教程", "腾讯 2026 财报"]:
         r = probe_isearch(q)
         out["searches"].append(r)
         print("[isearch]", q, r.get("status"), r.get("title_count"),
               file=sys.stderr)
+        if r.get("captcha_gate"):
+            gated = True
+            print("[isearch] captcha gate, stop probing", file=sys.stderr)
+            break
         time.sleep(0.5)
 
-    for tab in ["xueshu", "weixin_article", "weixin_video", "media"]:
-        r = probe_isearch("人工智能", tab)
-        out["searches"].append(r)
-        print("[tab]", tab, r.get("status"), r.get("title_count"),
-              file=sys.stderr)
-        time.sleep(0.5)
+    if not gated:
+        for tab in ["xueshu", "weixin_article", "weixin_video", "media"]:
+            r = probe_isearch("人工智能", tab)
+            out["searches"].append(r)
+            print("[tab]", tab, r.get("status"), r.get("title_count"),
+                  file=sys.stderr)
+            if r.get("captcha_gate"):
+                gated = True
+                print("[tab] captcha gate, stop probing", file=sys.stderr)
+                break
+            time.sleep(0.5)
 
     # 负对照：空 query
-    out["negative_empty_query"] = probe_isearch("")
+    out["negative_empty_query"] = probe_isearch("") if not gated else {}
     print("[neg]", out["negative_empty_query"].get("status"),
           out["negative_empty_query"].get("title_count"), file=sys.stderr)
 

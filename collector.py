@@ -111,6 +111,8 @@ def main_entry() -> int:
                              "captcha_gate": r["captcha_gate"],
                              "title_count": r["title_count"],
                              "sample": r["sample_titles"][:2]})
+            if r["captcha_gate"]:
+                break        # 命中风控就停手，否则越探越久封
         out["sections"]["web_search"] = {
             "probes": searches,
             "all_return_results": all(x["title_count"] > 0 for x in searches),
