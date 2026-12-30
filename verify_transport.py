@@ -112,7 +112,7 @@ def main_entry() -> int:
     qbody = {"session_id": "transport-probe", "stream": True, "uid": uid,
              "qinfo": "", "query": "用一句话介绍Python",
              "enable_enhancement": True, "model": "deepseek-v3",
-             "ext": {"regen_query_id": -1, "neo_sphere": "outer"}}
+             "ext": main.query_ext(uid, "transport-probe")}}
     qp = fixed_payload(qurl, qbody, uid, "addAuthToBody", ts)
     out["query_get"] = {
         "curl_cffi": cf_post(s, qurl, qp, "text/event-stream"),

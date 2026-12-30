@@ -23,9 +23,10 @@ def get(url: str, headers: dict | None = None, timeout: int = 15) -> dict:
         with urllib.request.urlopen(urllib.request.Request(url, headers=h),
                                     timeout=timeout) as r:
             raw = r.read()
-        return {"status": r.status, "bytes": len(raw),
-                "ct": r.headers.get("content-type"),
-                "head": raw[:260].decode("utf-8", "replace")}
+            ct = r.headers.get("content-type") or ""
+        m = re.search(r"charset=([\w-]+)", ct, re.I)
+        return {"status": r.status, "bytes": len(raw), "ct": ct,
+                "head": raw[:260].decode(m.group(1) if m else "utf-8", "replace")}
     except Exception as e:
         return {"error": repr(e)}
 

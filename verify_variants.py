@@ -74,7 +74,7 @@ def main_entry() -> int:
     qbody = {"session_id": sid, "stream": True, "uid": uid, "qinfo": "",
              "query": "什么是微分方程?", "enable_enhancement": True,
              "model": "deepseek-v3",
-             "ext": {"regen_query_id": -1, "neo_sphere": "outer"}}
+             "ext": main.query_ext(uid, sid)}
 
     # A) academic_agent/query_get（学术模式，裸 base 前缀）
     a = sse(PLAIN + "/academic_agent/query_get", dict(qbody), uid)
@@ -115,7 +115,7 @@ def main_entry() -> int:
                 break
     regen = {"session_id": sid, "stream": True, "uid": uid, "qinfo": "",
              "query_id": qid or 1,
-             "ext": {"regen_query_id": qid or 1, "neo_sphere": "outer"}}
+             "ext": main.query_ext(uid, sid, qid or 1)}
     e = call(BROWSER + "/aimode/query_get", regen, uid,
              signer="addAuthToBody", accept="text/event-stream")
     eraw = e.get("obj", {}).get("raw", "")

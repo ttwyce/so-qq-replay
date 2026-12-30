@@ -32,8 +32,7 @@ def ws_url(uid: str) -> str:
         "voice_id": str(uuid.uuid4()),
         "uid": uid,
         "verify": json.dumps(v, separators=(",", ":")),
-        "ext": "{}",
-        "gn": "",
+        "ext": json.dumps(main.request_ext(uid), separators=(",", ":")),
     })
     return "wss://" + HOST + PATH + "?" + q
 

@@ -52,7 +52,7 @@ def main_entry() -> int:
         ("session_list", {"uid": UID}),
         ("session_list_page", {"uid": UID, "page": 1, "page_size": 20}),
         ("session_get", {"session_id": "no-such-session", "biz": 6, "uid": UID}),
-        ("session_delete", {"uid": UID, "session_ids": []}),
+        ("session_delete", {"uid": UID, "session_ids": ["no-such-session"]}),
         ("query_stop", {"session_id": "no-such-session", "query_id": 1,
                         "uid": UID, "partial_text": ""}),
     ]

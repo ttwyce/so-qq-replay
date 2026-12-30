@@ -30,6 +30,7 @@ def probe_isearch(query: str, tab: str = "") -> dict:
         return {"query": query, "tab": tab or "all", "error": repr(e)}
     return {"query": query, "tab": tab or "all",
             "status": r["status"], "html_bytes": r["html_bytes"],
+            "captcha_gate": r["captcha_gate"],
             "blocks": r["flight_blocks"], "title_count": r["title_count"],
             "sample_titles": r["sample_titles"]}
 
@@ -100,6 +101,9 @@ def main_entry() -> int:
           and all(x.get("callback_ok") for x in out["sug"])
           and (out["ai_search"] or {}).get("answer_chars", 0) > 0)
     out["all_usable"] = ok
+    # 全部探针都落到 anti-captcha 页 = IP 被风控限流，不是解析失效
+    out["captcha_gated"] = bool(out["searches"]) and all(
+        x.get("captcha_gate") for x in out["searches"])
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0 if ok else 1
 

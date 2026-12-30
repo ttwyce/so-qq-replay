@@ -85,7 +85,7 @@ def main_entry() -> int:
         ("session_list", {"uid": uid}),
         ("session_list_page", {"uid": uid, "page": 1, "page_size": 20}),
         ("session_get", {"session_id": "probe-none", "biz": 6, "uid": uid}),
-        ("session_delete", {"uid": uid, "session_ids": []}),
+        ("session_delete", {"uid": uid, "session_ids": ["probe-none"]}),
         ("query_stop", {"session_id": "probe-none", "query_id": 1,
                         "uid": uid, "partial_text": ""}),
     ]:
@@ -108,11 +108,13 @@ def main_entry() -> int:
             r = main.isearch(q, tab=tab)
             searches.append({"query": q, "tab": tab or "all",
                              "status": r["status"],
+                             "captcha_gate": r["captcha_gate"],
                              "title_count": r["title_count"],
                              "sample": r["sample_titles"][:2]})
         out["sections"]["web_search"] = {
             "probes": searches,
             "all_return_results": all(x["title_count"] > 0 for x in searches),
+            "captcha_gated": all(x["captcha_gate"] for x in searches),
         }
     except Exception as e:
         out["sections"]["web_search"] = {"error": repr(e)}
@@ -161,6 +163,7 @@ def main_entry() -> int:
         out["sections"]["asr_ws"] = {
             "http_status": a.get("http_status"),
             "event": (a.get("server_obj") or {}).get("event"),
+            "anti_crawl": ((a.get("server_obj") or {}).get("data") or {}).get("status"),
             "message": (a.get("server_obj") or {}).get("message"),
         }
     except Exception as e:
@@ -174,7 +177,7 @@ def main_entry() -> int:
     except Exception as e:
         out["sections"]["media_upload"] = {"error": repr(e)}
     print("[media_upload]", out["sections"]["media_upload"].get("status"),
-          file=sys.stderr)
+          out["sections"]["media_upload"].get("anti_crawl"), file=sys.stderr)
 
     # ---- 4b. kbqa upload_url -> COS 预签名 PUT ----
     try:
@@ -222,8 +225,9 @@ def main_entry() -> int:
     # ---- 6. 明确 blocker ----
     out["blockers"] = [
         "captcha/anti_crawl reject|verify: risk-interactive, deliberately not reproduced",
-        "academic_agent/query_stop: server 500 with and without a valid signature "
-        "(browser variant returns ret_code:0) -> server-side variant fault",
+        "media_upload / asr ws / academic query_stop: 2026-12 起服务端对匿名请求返回 "
+        "data_type=anti_crawl status=verify (waterproof, appid 2014963530)，"
+        "与 requestExt 无关，属新增的登录/验证码闸",
         "authenticated auth-chain: field assembly verified with a redacted probe cookie; "
         "real QB/WeChat login cookies not available in this environment",
         "query_new: 404 on both tested prefixes; not part of the live chain",

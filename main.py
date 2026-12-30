@@ -22,6 +22,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import uuid
 
 # ---------------------------------------------------------------------------
 # 配置
@@ -38,7 +39,7 @@ AIMODE_API_BROWSER = AIMODE_API + "/browser_aimode"
 AUTH_TOKEN_FALLBACK = "aimode_token_1739178536"
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/<REDACTED_IP> Safari/537.36")
+      "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36")
 
 LIVE_SMOKE = True          # 一次有界只读 GET；设为 False 则完全离线
 PROBE_QUERY = "天气"
@@ -214,6 +215,35 @@ def sign_data_for(endpoint: str, body: dict, uid: str,
     return uid
 
 
+def request_ext(uid: str, session_id: str = "") -> dict:
+    """useAimodeRequestExt（chunk b2d3dfa3476b02f7.js / 模块 628697）。
+
+    query_get / media_upload / asr ws 都必须带这份 requestExt，否则服务端判
+    anti_crawl status=verify（waterproof / pk_login_check 安全验证）。
+    qimei SDK 未接入时前端就是发这组空值（模块 910120 的 D 默认值）。
+    """
+    return {
+        "SupportedTypes": "waterproof",
+        "request_id": str(uuid.uuid4()),
+        "page_uid": session_id,
+        "ua_platform": "Windows",          # getPlatform(navigator.userAgent)
+        "user_id": uid,
+        "if_app": 0,                        # 非 QQ 浏览器内置
+        "qimei36": "", "qua2": "",
+        "request_from": "aim",
+        "if_cookie": 0,
+        "source": HOME + "/",
+        "entry_time": "", "entry_scene": "",
+        "h38": "", "h42": "", "uskey": "",
+    }
+
+
+def query_ext(uid: str, session_id: str, regen_query_id: int = -1) -> dict:
+    """query_get 的 ext：requestExt 扁平 + regen_query_id / neo_sphere / guid。"""
+    return {**request_ext(uid, session_id), "regen_query_id": regen_query_id,
+            "neo_sphere": "outer", "guid": ""}
+
+
 def auth_from_cookie(cookie_header: str) -> dict:
     """withAuthPayload: 只挑登录 cookie，未登录返回空 dict（不写 auth 字段）。"""
     out = {}
@@ -361,7 +391,9 @@ def isearch(query: str, *, tab: str = "", timeout: int = PROBE_TIMEOUT) -> dict:
         status = resp.status
     blocks = extract_business_blocks(html)
     titles = collect_titles(blocks, extract_flight_text(html))
+    # 被风控挡下时返回的是 anti-captcha 静态页（无 flight），不是结果页
     return {"url": url, "status": status, "html_bytes": len(html.encode("utf-8")),
+            "captcha_gate": "anticaptcha/" in html,
             "flight_blocks": len(blocks), "sample_titles": titles[:5],
             "title_count": len(titles)}
 
@@ -453,8 +485,8 @@ ENDPOINTS = {
     "session_json_get": ["/api/conversations", "/api/conversations/{id}"],
     "suggest_jsonp": ["https://sor.html5.qq.com/api/getsug"
                       "?type=pc&pid=aimode&pagename=sgresult&key={query}&m=jsonp_{ts}_{n}"],
-    "asr_websocket": ["wss://so.qq.com/iaimode/api/asr/ws?voice_id&uid&verify&ext&gn "
-                      "(pure-Python RFC6455; Origin required)"],
+    "asr_websocket": ["wss://so.qq.com/iaimode/api/asr/ws?voice_id&uid&verify&ext "
+                      "(pure-Python RFC6455; Origin required; ext=requestExt JSON)"],
     "login": ["/web_login/refreshWxToken", "/web_login/login?login_type=&callback_origin_type=2&return_to=",
               "https://weblogin.sogou.com/web_login/refreshWxToken",
               "https://weblogin.sogou.com/web_login/login"],

@@ -35,6 +35,7 @@ def upload(filename: str, content_type: str) -> dict:
             + fld("verify", json.dumps(v, separators=(",", ":")))
             + fld("media_type", "image")
             + fld("trace_id", str(uuid.uuid4()))
+            + fld("ext", json.dumps(main.request_ext(uid), separators=(",", ":")))
             + ("--" + b + "--\r\n").encode())
     req = urllib.request.Request(URL, data=body, method="POST", headers={
         "Content-Type": "multipart/form-data; boundary=" + b,
@@ -43,8 +44,13 @@ def upload(filename: str, content_type: str) -> dict:
     })
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
-            return {"status": r.status, "png_bytes": len(PNG),
-                    "resp": r.read().decode("utf-8", "replace")[:600]}
+            raw = r.read().decode("utf-8", "replace")
+        # 200 + ret_code 0 也可能只是 anti_crawl 验证提示，不能当成功
+        obj = json.loads(raw)
+        anti = (obj.get("anti_crawl") or {}).get("status")
+        return {"status": r.status, "png_bytes": len(PNG),
+                "ret_code": obj.get("ret_code"), "anti_crawl": anti,
+                "resp": raw[:600]}
     except Exception as e:
         return {"png_bytes": len(PNG), "error": repr(e)}
 

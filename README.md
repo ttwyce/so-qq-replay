@@ -98,9 +98,9 @@ uv pip install --python /tmp/skvenv/bin/python curl_cffi
 | Node ↔ Python 签名 parity | 逐字段 MATCH |
 | 浏览器真实 wire ↔ Python 金样本 | `sign` 逐字节 MATCH |
 | 重复现网重放 | 会话 3/3、问答 3/3 |
-| 状态链闭环 | create → get(`is_valid=true`) → list → delete → 复核(`false`) |
-| ASR WebSocket | `101 Switching Protocols` → `asr.started / success` |
-| 上传 / COS | `ret_code:0` / `200 + ETag` |
+| 会话链 create → get(`is_valid=true`) → list → delete → 复核(`false`) | 通过 |
+| ASR WebSocket | `101 Switching Protocols`；2026-12 起匿名请求被 `anti_crawl verify` 拦截（需登录/验证码） |
+| 上传 / COS | multipart 结构对齐（匿名被 `anti_crawl verify` 拦）；kbqa COS 预签名 PUT `200 + ETag` |
 | 传输身份锁定 | `chrome124` 同 payload 与 stdlib 响应一致 |
 
 > 「验证通过」仅表示上述有界请求在**验证当时**被接受；目标站点可随时变更接口、签名或风控策略，本项目不保证持续可用。

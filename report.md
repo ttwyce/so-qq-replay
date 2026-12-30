@@ -26,7 +26,7 @@
 |---|---|
 | Intake | `continuation`（同目标，能力面变化后刷新） |
 | 浏览器 | `browser` 包（Playwright MCP 风格），**`launch`** 单 host |
-| `fingerprint-baseline` | ✅ 首页 wire + cookie/UA/storage 快照（实测 `Chrome/<REDACTED_IP>`，`webdriver=false`） |
+| `fingerprint-baseline` | ✅ 首页 wire + cookie/UA/storage 快照（实测 `Chrome/141.0.0.0`，`webdriver=false`） |
 | `debugger-trace` | ✅ 同 host 真实 wire + 源码关联 + 金样本固定向量 |
 | 终端 | ✅ `super_admin:bash`（Python 3.14.5 / Node 24.18.1 / `uv`） |
 | **curl impersonate** | ✅ 已装 `curl_cffi 0.17.0`（`/tmp/skvenv`），`max=chrome152`；**锁定 `chrome124`** 以匹配实测浏览器基线（不把更高 major 拷到更低 impersonate） |

@@ -41,7 +41,7 @@ def create_session(uid: str, sid: str, query: str) -> dict:
     body = {
         "session_id": sid, "stream": True, "uid": uid, "qinfo": "",
         "query": query, "enable_enhancement": True, "model": "deepseek-v3",
-        "ext": {"regen_query_id": -1, "neo_sphere": "outer"},
+        "ext": main.query_ext(uid, sid),
     }
     r = post("query_get", body, uid, accept="text/event-stream",
              signer="addAuthToBody", timeout=30)

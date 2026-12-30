@@ -47,7 +47,7 @@ public_release/
 
 # 注意：此处的正则只用于「脱敏替换」，不打印任何命中值
 REPLACERS = [
-    (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "<REDACTED_IP>"),
+    (re.compile(r"(?<![\w./])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"), "<REDACTED_IP>"),
     (re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
                 re.I), "<REDACTED_UUID>"),
     (re.compile(r"cuid_[A-Za-z0-9+/=]{16,}"), "cuid_<REDACTED>"),

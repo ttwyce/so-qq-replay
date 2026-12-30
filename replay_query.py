@@ -66,7 +66,7 @@ def run_one(query: str) -> dict:
         "query": query,
         "enable_enhancement": True,
         "model": "deepseek-v3",
-        "ext": {"regen_query_id": -1, "neo_sphere": "outer"},
+        "ext": main.query_ext(uid, sid),
     }
 
     resp = post_json("query_get", body, uid, accept="text/event-stream",
@@ -107,7 +107,9 @@ def run_one(query: str) -> dict:
             if c:
                 content.append(c)
             if obj.get("data_type") == "anti_crawl":
-                print("[sse] anti_crawl frame", file=sys.stderr)
+                st = (obj.get("data") or {}).get("status")
+                if st != "pass":
+                    print("[sse] anti_crawl %s" % st, file=sys.stderr)
         if done:
             break
     try:
