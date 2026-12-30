@@ -7,3 +7,10 @@ chunks/
 *.bin
 *.log
 public_release/
+
+# 本地会话凭证（含通行 cookie，禁止提交）
+so_cookies.json
+wx_cookies.json
+points.json
+tc_click.json
+wx_*.jsonl

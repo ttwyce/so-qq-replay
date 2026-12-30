@@ -157,3 +157,22 @@ sign = AES-256-CBC-PKCS7(UTF8(n), key, iv).hex()
 ## 8. 最小下一步（如需继续）
 
 按一次一个原则：若有真实登录环境，抓一次带 `auth` 的 `query_get` wire 与 `build_signed_body(cookie_header=...)` 比对。防水墙挑战需要真实风险触发条件，不建议主动制造；`academic_agent/query_stop` 属服务端故障，不是可复现缺口。
+---
+
+## 门禁通行证（2026-12-30 实证）
+
+人工在有头浏览器过一次验证码后，cookie 可直接驱动纯 python 取数，无需再碰验证码。
+
+- 门禁 token：`cuid` + `SNUID` + `seccodeRight=success` + `successCount=1|<时间>`；缺失任一即回 302 到 `/captcha/?m=1&antip=new_hd...`。
+- 导出：`python gate_cookie.py --export` → `so_cookies.json`（连 `127.0.0.1:9333` 的 CDP，`Storage.getCookies`）。`main.cookie_header()` 自动读取；`SO_COOKIE_FILE` 可覆盖。
+- 回验：`python gate_cookie.py` 打印 `[gate] PASS` 与 titles 数；`python main.py` 的 probe 从 `html_bytes=4721 blocks=0` 变为 `html_bytes≈407344 titles≈23`。
+- 稳定性：间隔 15s 连打 6 条不同 query 全放行（20–31 条标题/页），cookie 不因复用衰减。
+- `seccodeRight` 过期时间极短（导出时仅剩 1 分钟量级），`successCount` 4 分钟量级；需要时重新 `--export`。
+
+## 公众号正文（wx POC）
+
+- `mp.weixin.qq.com` 临时链（`src=11&timestamp=&ver=&signature=`）在纯 python 下先被 `wappoc_appmsgcaptcha?poc_token=...` 拦，页面正文只有「环境异常」。
+- 破法：在 9333 浏览器里打开任一篇文章，微信 POC 自动放行并下发 `poc_sid`；`python gate_cookie.py --wx` 导出到 `wx_cookies.json`；`main.wx_cookie_header()` 带上即可。
+- 实测：带 `poc_sid` 直连 3 篇 → 4.38MB / 5.34MB / 4.34MB HTML，正文 2357 / 29962 / 264 字，无 POC 拦截。
+- 链接解码坑：列表 HTML 里是 `&amp;`，必须 `html.unescape` 后再请求，否则服务端返回「参数错误」（32KB 空壳）。
+- 采集：`python crawl_wx.py "关键词" 5` → `wx_<关键词>.jsonl`（title/author/text_len/text）。实测 5/5 成功，正文 2017–14664 字。

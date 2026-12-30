@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import sys
@@ -42,6 +43,35 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36")
 
 LIVE_SMOKE = True          # 一次有界只读 GET；设为 False 则完全离线
+
+# 门禁通行证：人工在有头浏览器过一次验证码后，由 gate_cookie.py --export 落盘；
+# 存在则 /isearch 自动带上，不需要验证码也能稳定取数。
+COOKIE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "so_cookies.json")
+
+
+WX_COOKIE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wx_cookies.json")
+
+
+def wx_cookie_header() -> str:
+    """mp.weixin.qq.com 的 POC 通行证（poc_sid 等），由 gate_cookie.py --wx 导出。"""
+    path = os.environ.get("WX_COOKIE_FILE", WX_COOKIE_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            jar = json.load(f)
+    except Exception:
+        return ""
+    return "; ".join("%s=%s" % (k, v) for k, v in jar.items() if v)
+
+
+def cookie_header() -> str:
+    """读取 so_cookies.json → Cookie 头（无文件/不可读时返回空串，退化为无态请求）。"""
+    path = os.environ.get("SO_COOKIE_FILE", COOKIE_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            jar = json.load(f)
+    except Exception:
+        return ""
+    return "; ".join("%s=%s" % (k, v) for k, v in jar.items())
 PROBE_QUERY = "天气"
 PROBE_TIMEOUT = 15
 
@@ -382,10 +412,12 @@ def isearch(query: str, *, tab: str = "", timeout: int = PROBE_TIMEOUT) -> dict:
     if tab:
         params["tab"] = tab
     url = HOME + "/isearch?" + urllib.parse.urlencode(params, encoding="utf-8")
-    req = urllib.request.Request(url, headers={
-        "User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9",
-        "Referer": HOME + "/",
-    })
+    headers = {"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9",
+               "Referer": HOME + "/"}
+    ck = cookie_header()
+    if ck:
+        headers["Cookie"] = ck
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         html = resp.read().decode("utf-8", "replace")
         status = resp.status
