@@ -16,6 +16,16 @@ _TITLE = re.compile(r'<h1[^>]*id="activity-name"[^>]*>(.*?)</h1>', re.S)
 _AUTHOR = re.compile(r'id="js_name"[^>]*>(.*?)</', re.S)
 _DATE = re.compile(r'id="publish_time"[^>]*>(.*?)</', re.S)
 _CONTENT = re.compile(r'<div[^>]*id="js_content"[^>]*>(.*?)</div>\s*<script', re.S)
+# 新版页面正文只存在于 SSG 数据里的 content_noencode 字段
+_CN = re.compile(r"content_noencode\s*:\s*(['\"])((?:[^\\]|\\.)*?)\1", re.S)
+_OG_TITLE = re.compile(r'property="og:title"\s+content="([^"]*)"')
+
+
+def _unescape_js(s: str) -> str:
+    s = re.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), s)
+    for a, b in (("\\n", "\n"), ("\\r", "\r"), ("\\t", "\t"), ('\\"', '"'), ("\\'", "'"), ("\\\\", "\\")):
+        s = s.replace(a, b)
+    return s
 
 
 def _clean(s: str) -> str:
@@ -37,10 +47,15 @@ def fetch(url: str, timeout: int = 30) -> dict:
         return {"status": status, "poc_blocked": True, "bytes": len(page.encode())}
     m = _CONTENT.search(page)
     text = _clean(m.group(1)) if m else ""
+    if not text:
+        cands = [_unescape_js(x.group(2)) for x in _CN.finditer(page)]
+        text = _clean(max(cands, key=len)) if cands else ""
     t = _TITLE.search(page); a = _AUTHOR.search(page); d = _DATE.search(page)
+    ot = _OG_TITLE.search(page)
+    title = _clean(t.group(1)) if t else (_html.unescape(ot.group(1)) if ot else "")
     return {
         "status": status, "poc_blocked": False, "bytes": len(page.encode()),
-        "title": _clean(t.group(1)) if t else "",
+        "title": title,
         "author": _clean(a.group(1)) if a else "",
         "date": _clean(d.group(1)) if d else "",
         "text": text, "text_len": len(text),
